@@ -267,12 +267,58 @@ th.s-active .sort-ico { opacity: 1; }
 /* ── Responsive ─────────────────────────────────────────────── */
 @media (max-width: 700px) {
   .main { padding: 1rem; }
-  .header { padding: .75rem 1rem; }
-  .nav-btn { padding: .4rem .55rem; font-size: .72rem; }
+
+  /* Header se prelama: logo gore, navigacija ispod (horizontalni scroll) */
+  .header { padding: .7rem 1rem; flex-wrap: wrap; gap: .55rem; }
   .logo { font-size: .95rem; }
-  .stats-grid { grid-template-columns: repeat(2, 1fr); }
-  .charts-grid { grid-template-columns: 1fr; }
+  .nav {
+    width: 100%; gap: .3rem;
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    padding-bottom: .15rem;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav { scrollbar-width: none; }
+  .nav-btn, .btn-logout { padding: .42rem .7rem; font-size: .74rem; flex-shrink: 0; }
+
+  .page-title { font-size: 1.3rem; }
+
+  .stats-grid { grid-template-columns: repeat(2, 1fr); gap: .7rem; }
+  .stat { padding: 1rem; }
   .stat-val { font-size: 1.5rem; }
+  .charts-grid { grid-template-columns: 1fr; }
+
+  .card { padding: 1.1rem; }
+
+  /* Forma i metrike u jednu/dve kolone */
+  .form-grid { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+
+  /* Dugmad za AI analizu pune širine */
+  .ins-btn-row { flex-direction: column; }
+  .ins-btn-row .btn { width: 100%; justify-content: center; }
+
+  /* API ključ red — vertikalno */
+  .api-key-row { flex-direction: column; align-items: stretch; }
+  .api-key-row input { width: 100%; min-width: 0; }
+  .api-key-row .btn { width: 100%; justify-content: center; }
+
+  /* Filteri popunjavaju širinu */
+  .filter-bar { gap: .45rem; }
+  .filter-bar select, .filter-bar input { flex: 1 1 45%; min-width: 0; }
+
+  /* Instagram modal i akcije */
+  .ig-modal { padding: 1.25rem; max-height: 92vh; }
+  .ig-actions .btn { flex: 1; justify-content: center; }
+
+  /* Toast preko cele širine */
+  .toast { left: 1rem; right: 1rem; bottom: 1rem; text-align: center; }
+}
+
+@media (max-width: 420px) {
+  .stats-grid { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: 1fr; }
+  .stat-val { font-size: 1.7rem; }
+  .filter-bar select, .filter-bar input { flex: 1 1 100%; }
 }
 
 /* ── Claude AI integracija ───────────────────────────────────── */
@@ -400,6 +446,7 @@ th.s-active .sort-ico { opacity: 1; }
     <button class="nav-btn" onclick="nav('add')">+ Dodaj objavu</button>
     <button class="nav-btn" onclick="nav('posts')">Sve objave</button>
     <button class="nav-btn" onclick="nav('insights')">AI Uvidi</button>
+    <button class="nav-btn" onclick="nav('sync')">☁ Sinhronizacija</button>
     <button class="btn-logout" onclick="pinLogout()">Odjavi se</button>
   </nav>
 </header>
@@ -428,8 +475,8 @@ th.s-active .sort-ico { opacity: 1; }
   <!-- ════════════════ ADD POST ════════════════ -->
   <div id="pg-add" class="page">
     <div class="page-head">
-      <div class="page-title">Dodaj novu objavu</div>
-      <div class="page-sub">Unesi novi sadržaj i njegove metrike</div>
+      <div class="page-title" id="add-title">Dodaj novu objavu</div>
+      <div class="page-sub" id="add-sub">Unesi novi sadržaj i njegove metrike</div>
     </div>
     <div class="card">
       <form id="post-form" autocomplete="off">
@@ -501,8 +548,9 @@ th.s-active .sort-ico { opacity: 1; }
 
         </div>
         <div style="margin-top:1.5rem; display:flex; gap:.75rem; flex-wrap:wrap; align-items:center;">
-          <button type="submit" class="btn btn-primary">Sačuvaj objavu</button>
+          <button type="submit" class="btn btn-primary" id="post-submit-btn">Sačuvaj objavu</button>
           <button type="reset"  class="btn btn-ghost">Obriši unos</button>
+          <button type="button" class="btn btn-ghost" id="edit-cancel-btn" style="display:none" onclick="cancelEdit()">Otkaži izmenu</button>
           <div style="height:1.5rem;width:1px;background:var(--border);flex-shrink:0"></div>
           <button type="button" class="btn ig-import-btn" onclick="openInstagramImport()">📥 Uvezi Instagram podatke</button>
           <input type="file" id="ig-file-input" accept=".html,.htm" style="display:none" onchange="handleInstagramFile(this)">
@@ -565,10 +613,15 @@ th.s-active .sort-ico { opacity: 1; }
       <button class="btn btn-accent" onclick="buildInsights()" style="padding:.7rem 2rem;font-size:.95rem;">
         ✨ Lokalni uvidi
       </button>
-      <button class="btn btn-primary" onclick="askClaude()" style="padding:.7rem 2rem;font-size:.95rem;">
-        🤖 Claude AI analiza
+      <button class="btn btn-primary" onclick="askClaude('new')" style="padding:.7rem 2rem;font-size:.95rem;">
+        🤖 Analiziraj nove objave
+      </button>
+      <button class="btn btn-ghost" onclick="askClaude('all')" style="padding:.7rem 1.4rem;font-size:.95rem;">
+        Analiziraj sve ponovo
       </button>
     </div>
+
+    <div id="claude-new-count" style="text-align:center;color:var(--muted);font-size:.8rem;margin-bottom:1.5rem;"></div>
 
     <!-- Loading stanje -->
     <div class="claude-loading" id="claude-loading">
@@ -580,6 +633,36 @@ th.s-active .sort-ico { opacity: 1; }
     <div class="claude-result" id="claude-result"></div>
 
     <div id="ins-wrap"></div>
+  </div>
+
+  <!-- ════════════════ SINHRONIZACIJA ════════════════ -->
+  <div id="pg-sync" class="page">
+    <div class="page-head">
+      <div class="page-title">☁ Sinhronizacija</div>
+      <div class="page-sub">Poveži cloud bazu (Supabase) da vidiš iste podatke na svim uređajima</div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:1rem;max-width:640px">
+      <div class="f-group">
+        <label>Supabase Project URL</label>
+        <input id="supa-url" type="text" placeholder="https://xxxx.supabase.co">
+      </div>
+      <div class="f-group">
+        <label>Supabase anon ključ</label>
+        <input id="supa-key" type="password" placeholder="eyJhbGciOi…">
+      </div>
+      <div style="display:flex;gap:.75rem;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="connectCloud()">Poveži i sinhronizuj</button>
+        <button class="btn btn-ghost" onclick="manualSync()">↻ Sinhronizuj sada</button>
+      </div>
+      <div id="sync-status" style="font-size:.85rem;font-weight:700;color:var(--muted)">○ Cloud nije povezan</div>
+      <div style="color:var(--muted);font-size:.8rem;line-height:1.7;border-top:1px solid var(--border);padding-top:1rem">
+        <strong style="color:var(--subtle)">Kako da podesiš (jednom):</strong><br>
+        1. Napravi besplatan nalog na <strong>supabase.com</strong> i novi projekat.<br>
+        2. U <strong>SQL Editor</strong> nalepi i pokreni kod koji ti je Claude dao (pravi tabelu za podatke).<br>
+        3. Idi na <strong>Settings → API</strong>, kopiraj <strong>Project URL</strong> i <strong>anon public</strong> ključ ovde gore i klikni „Poveži i sinhronizuj“.<br>
+        4. Na telefonu unesi <strong>isti</strong> URL i ključ — podaci će se automatski pojaviti.
+      </div>
+    </div>
   </div>
 
 </div><!-- /main -->
@@ -633,10 +716,183 @@ function pinLogout() {
 // ═══════════════════════════════════════════════
 const KEY = 'cpt_v1';
 const load  = ()  => JSON.parse(localStorage.getItem(KEY) || '[]');
-const store = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+const store = (d) => { localStorage.setItem(KEY, JSON.stringify(d)); pushState(); };
+
+// Obrisane objave pamtimo, da ih spajanje sa cloud-om (pushNow) ne bi vratilo.
+const DELETED_KEY = 'cpt_deleted';
+const loadDeleted = () => JSON.parse(localStorage.getItem(DELETED_KEY) || '[]');
 
 function addPost(p)  { const d = load(); p.id = Date.now()+''; d.push(p); store(d); }
-function delPost(id) { store(load().filter(p => p.id !== id)); }
+function delPost(id) {
+  localStorage.setItem(DELETED_KEY, JSON.stringify([...new Set([...loadDeleted(), id])]));
+  store(load().filter(p => p.id !== id));
+}
+function updatePost(id, data) {
+  const d = load();
+  const i = d.findIndex(p => p.id === id);
+  if (i === -1) return;
+  d[i] = Object.assign({}, d[i], data, { id }); // zadrži originalni id
+  store(d);
+}
+
+// ── Praćenje već analiziranih objava (za Claude AI) ──────────
+const ANALYZED_KEY = 'cpt_analyzed_v1';
+const loadAnalyzed  = ()    => JSON.parse(localStorage.getItem(ANALYZED_KEY) || '[]');
+const storeAnalyzed = (ids) => { localStorage.setItem(ANALYZED_KEY, JSON.stringify(ids)); pushState(); };
+
+// ═══════════════════════════════════════════════
+// CLOUD SINHRONIZACIJA (Supabase)
+// ═══════════════════════════════════════════════
+const CLOUD = { url: 'cpt_supa_url', key: 'cpt_supa_key' };
+const getCloud = () => ({
+  url: (localStorage.getItem(CLOUD.url) || '').replace(/\/+$/, ''),
+  key: localStorage.getItem(CLOUD.key) || ''
+});
+const cloudOn = () => { const c = getCloud(); return !!(c.url && c.key); };
+
+function cloudHeaders(extra) {
+  const c = getCloud();
+  return Object.assign({ apikey: c.key, Authorization: 'Bearer ' + c.key }, extra || {});
+}
+
+// Otpremanje celog stanja (objave + analizirane) u cloud — debounce da se spoje brzi pozivi
+let pushTimer = null;
+function pushState() {
+  if (!cloudOn()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    pushNow().then(() => setSyncStatus('ok')).catch(e => setSyncStatus('err', e.message));
+  }, 500);
+}
+
+// Objave koje upisuje Instagram Autopilot (id počinje sa "autopilot-"): njihove metrike puni Autopilot,
+// pa za njih važi verzija iz cloud-a.
+const isAutopilot = p => String(p.id || '').startsWith('autopilot-');
+
+// Pre slanja spoji lokalne objave sa onima u cloud-u, da objave koje je dodao neko drugi
+// (drugi uređaj ili Instagram Autopilot) ne nestanu kad ovaj uređaj pošalje svoje stanje.
+async function mergeWithCloud(posts) {
+  const c = getCloud();
+  const res = await fetch(`${c.url}/rest/v1/app_state?id=eq.state&select=data`, { headers: cloudHeaders() });
+  if (!res.ok) return posts;
+  const rows = await res.json();
+  const remote = (rows[0] && rows[0].data && rows[0].data.posts) || [];
+  const deleted = new Set(loadDeleted());
+  const remoteById = new Map(remote.map(p => [p.id, p]));
+  const merged = posts.map(p => (isAutopilot(p) && remoteById.has(p.id) ? remoteById.get(p.id) : p));
+  const have = new Set(merged.map(p => p.id));
+  const extra = remote.filter(p => !have.has(p.id) && !deleted.has(p.id));
+  return merged.concat(extra);
+}
+
+async function pushNow() {
+  const c = getCloud();
+  let posts = load();
+  try {
+    posts = await mergeWithCloud(posts);
+    localStorage.setItem(KEY, JSON.stringify(posts)); // bez store(): ne pokreće novi push
+  } catch (e) {
+    console.warn('Spajanje sa cloud-om nije uspelo, šaljem lokalno stanje:', e.message);
+  }
+  const res = await fetch(`${c.url}/rest/v1/app_state?on_conflict=id`, {
+    method: 'POST',
+    headers: cloudHeaders({ 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }),
+    body: JSON.stringify([{ id: 'state', data: { posts, analyzed: loadAnalyzed() } }])
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+}
+
+// Preuzimanje stanja iz cloud-a → u lokalno skladište (bez ponovnog push-a)
+async function pullState() {
+  const c = getCloud();
+  const res = await fetch(`${c.url}/rest/v1/app_state?id=eq.state&select=data`, { headers: cloudHeaders() });
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' — proveri URL/ključ i da li tabela postoji.');
+  const rows = await res.json();
+  if (rows.length && rows[0].data) {
+    const d = rows[0].data;
+    if (Array.isArray(d.posts))    localStorage.setItem(KEY, JSON.stringify(d.posts));
+    if (Array.isArray(d.analyzed)) localStorage.setItem(ANALYZED_KEY, JSON.stringify(d.analyzed));
+    return d.posts || [];
+  }
+  return null; // u cloud-u još nema reda 'state'
+}
+
+function setSyncStatus(state, msg) {
+  const el = document.getElementById('sync-status');
+  if (!el) return;
+  const map = {
+    off:  ['var(--muted)', '○ Cloud nije povezan'],
+    idle: ['var(--accent)', '● Cloud povezan'],
+    sync: ['var(--amber)', '↻ Sinhronizacija…'],
+    ok:   ['var(--green)', '✓ Sinhronizovano'],
+    err:  ['var(--red)',   '✕ Greška' + (msg ? ': ' + msg : '')]
+  };
+  const [color, text] = map[state] || map.off;
+  el.style.color = color;
+  el.textContent = text;
+}
+
+function initSyncPage() {
+  const c = getCloud();
+  const u = document.getElementById('supa-url'); if (u) u.value = c.url;
+  const k = document.getElementById('supa-key'); if (k) k.value = c.key;
+  setSyncStatus(cloudOn() ? 'idle' : 'off');
+}
+
+function saveCloud() {
+  const url = (document.getElementById('supa-url').value || '').trim().replace(/\/+$/, '');
+  const key = (document.getElementById('supa-key').value || '').trim();
+  url ? localStorage.setItem(CLOUD.url, url) : localStorage.removeItem(CLOUD.url);
+  key ? localStorage.setItem(CLOUD.key, key) : localStorage.removeItem(CLOUD.key);
+}
+
+// Prvo povezivanje: ako cloud ima podatke → preuzmi; ako je prazan → otpremi lokalne
+async function connectCloud() {
+  saveCloud();
+  if (!cloudOn()) { toast('Unesi Project URL i anon ključ.', '#ef4444'); return; }
+  setSyncStatus('sync');
+  try {
+    const cloudPosts = await pullState();
+    if (cloudPosts && cloudPosts.length) {
+      toast('Podaci preuzeti iz cloud-a!');
+    } else {
+      await pushNow();
+      toast('Lokalni podaci otpremljeni u cloud!');
+    }
+    setSyncStatus('ok');
+    renderDash();
+  } catch (e) {
+    setSyncStatus('err', e.message);
+    toast('Greška: ' + e.message, '#ef4444');
+  }
+}
+
+// Ručna sinhronizacija — povuci najnovije stanje iz cloud-a
+async function manualSync() {
+  if (!cloudOn()) { toast('Prvo poveži cloud (unesi URL i ključ).', '#ef4444'); return; }
+  setSyncStatus('sync');
+  try {
+    await pullState();
+    renderDash();
+    toast('Sinhronizovano!');
+    setSyncStatus('ok');
+  } catch (e) {
+    setSyncStatus('err', e.message);
+    toast('Greška: ' + e.message, '#ef4444');
+  }
+}
+
+function markAnalyzed(ids) {
+  const set = new Set(loadAnalyzed());
+  ids.forEach(id => set.add(id));
+  storeAnalyzed([...set]);
+}
+
+// Objave koje još nisu poslate Claude analizi
+function unanalyzedPosts() {
+  const done = new Set(loadAnalyzed());
+  return load().filter(p => !done.has(p.id));
+}
 
 // ═══════════════════════════════════════════════
 // MATHS
@@ -683,7 +939,7 @@ function brObjava(num) {
 // ═══════════════════════════════════════════════
 // NAVIGATION
 // ═══════════════════════════════════════════════
-const PAGES = ['dashboard','add','posts','insights'];
+const PAGES = ['dashboard','add','posts','insights','sync'];
 
 function nav(page) {
   PAGES.forEach((p, i) => {
@@ -692,7 +948,8 @@ function nav(page) {
   });
   if (page === 'dashboard') renderDash();
   if (page === 'posts')     renderTable();
-  if (page === 'insights' && load().length) buildInsights();
+  if (page === 'insights') { updateNewCount(); if (load().length) buildInsights(); }
+  if (page === 'sync')     initSyncPage();
 }
 
 // ═══════════════════════════════════════════════
@@ -700,15 +957,65 @@ function nav(page) {
 // ═══════════════════════════════════════════════
 document.querySelector('input[name=date]').valueAsDate = new Date();
 
+// id objave koja se trenutno menja (null = dodavanje nove)
+let editingId = null;
+
 document.getElementById('post-form').addEventListener('submit', e => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target));
-  addPost(data);
+  const wasEditing = editingId;
+  if (wasEditing) updatePost(wasEditing, data);
+  else            addPost(data);
   e.target.reset();
   document.querySelector('input[name=date]').valueAsDate = new Date();
-  toast('Objava uspešno sačuvana!');
-  nav('dashboard');
+  exitEditMode();
+  toast(wasEditing ? 'Izmene sačuvane!' : 'Objava uspešno sačuvana!');
+  nav(wasEditing ? 'posts' : 'dashboard');
 });
+
+// Učitaj postojeću objavu u formu radi izmene
+function editPost(id) {
+  const p = load().find(x => x.id === id);
+  if (!p) return;
+  editingId = id;
+  const f = document.getElementById('post-form');
+  f.platform.value   = p.platform   || '';
+  f.date.value       = p.date       || '';
+  f.category.value   = p.category   || '';
+  f.postType.value   = p.postType   || '';
+  f.caption.value    = p.caption    || '';
+  f.reach.value      = p.reach      ?? '';
+  f.likes.value      = p.likes      ?? '';
+  f.comments.value   = p.comments   ?? '';
+  f.saves.value      = p.saves      ?? '';
+  f.shares.value     = p.shares     ?? '';
+  f.linkClicks.value = p.linkClicks ?? '';
+  f.dms.value        = p.dms        ?? '';
+  f.notes.value      = p.notes      || '';
+  document.getElementById('add-title').textContent = 'Izmeni objavu';
+  document.getElementById('add-sub').textContent   = 'Ažuriraj podatke postojeće objave';
+  document.getElementById('post-submit-btn').textContent = 'Sačuvaj izmene';
+  document.getElementById('edit-cancel-btn').style.display = '';
+  nav('add');
+}
+
+// Vrati formu u režim dodavanja nove objave
+function exitEditMode() {
+  editingId = null;
+  document.getElementById('add-title').textContent = 'Dodaj novu objavu';
+  document.getElementById('add-sub').textContent   = 'Unesi novi sadržaj i njegove metrike';
+  document.getElementById('post-submit-btn').textContent = 'Sačuvaj objavu';
+  const c = document.getElementById('edit-cancel-btn');
+  if (c) c.style.display = 'none';
+}
+
+function cancelEdit() {
+  const f = document.getElementById('post-form');
+  f.reset();
+  document.querySelector('input[name=date]').valueAsDate = new Date();
+  exitEditMode();
+  nav('posts');
+}
 
 // ═══════════════════════════════════════════════
 // TOAST
@@ -914,7 +1221,10 @@ function renderTable() {
         <td>${n(p.linkClicks).toLocaleString()}</td>
         <td>${n(p.dms).toLocaleString()}</td>
         <td><span class="${erClass(er(p))}">${er(p).toFixed(2)}%</span></td>
-        <td><button class="btn btn-danger" onclick="doDelete('${p.id}')">Obriši</button></td>
+        <td style="white-space:nowrap">
+          <button class="btn btn-ghost" style="padding:.3rem .65rem;font-size:.75rem" onclick="editPost('${p.id}')">Izmeni</button>
+          <button class="btn btn-danger" onclick="doDelete('${p.id}')">Obriši</button>
+        </td>
       </tr>`).join('')}</tbody>
     </table>
     <div style="color:var(--muted);font-size:.78rem;margin-top:.75rem">${brObjava(posts.length)}</div>`;
@@ -1208,15 +1518,22 @@ async function testApiKey() {
   }
 }
 
-async function askClaude() {
+async function askClaude(mode = 'new') {
   const apiKey = (document.getElementById('api-key-inp').value || '').trim();
   if (!apiKey) {
     toast('Unesi Anthropic API ključ pre analize!', '#ef4444');
     document.getElementById('api-key-inp').focus();
     return;
   }
-  const posts = load();
-  if (!posts.length) { toast('Nema objava za analizu!', '#ef4444'); return; }
+  const all = load();
+  if (!all.length) { toast('Nema objava za analizu!', '#ef4444'); return; }
+
+  // 'new' = samo objave dodate od poslednje analize; 'all' = sve objave
+  const posts = mode === 'all' ? all : unanalyzedPosts();
+  if (!posts.length) {
+    toast('Nema novih objava od poslednje analize. Dodaj nove ili klikni "Analiziraj sve ponovo".', '#f59e0b');
+    return;
+  }
 
   document.getElementById('claude-loading').classList.add('show');
   document.getElementById('claude-result').classList.remove('show');
@@ -1234,7 +1551,7 @@ async function askClaude() {
       body: JSON.stringify({
         model: await getModel(),
         max_tokens: 16000,  // uključuje i razmišljanje modela, ne samo tekst
-        messages: [{ role: 'user', content: buildClaudePrompt(posts) }]
+        messages: [{ role: 'user', content: buildClaudePrompt(posts, mode, all.length) }]
       })
     });
 
@@ -1249,7 +1566,10 @@ async function askClaude() {
     const data = await res.json();
     // Noviji modeli pre teksta vraćaju "thinking" blok, pa uzimamo samo tekst
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    renderClaudeResult(text || '(prazan odgovor)', posts.length);
+    renderClaudeResult(text || '(prazan odgovor)', posts.length, mode);
+    // Označi analizirane objave da se sledeći put obrađuju samo nove
+    if (text) markAnalyzed(posts.map(p => p.id));
+    updateNewCount();
   } catch (err) {
     renderClaudeError(err.message);
   } finally {
@@ -1257,7 +1577,19 @@ async function askClaude() {
   }
 }
 
-function buildClaudePrompt(posts) {
+// Prikaz broja novih (još neanaliziranih) objava na stranici AI Uvidi
+function updateNewCount() {
+  const el = document.getElementById('claude-new-count');
+  if (!el) return;
+  const total = load().length;
+  const nNew  = unanalyzedPosts().length;
+  if (!total) { el.textContent = ''; return; }
+  el.innerHTML = nNew
+    ? `📌 <strong style="color:var(--pri-light)">${brObjava(nNew)}</strong> za analizu od poslednje Claude analize.`
+    : `✓ Sve objave su već analizirane. Dodaj nove objave ili klikni „Analiziraj sve ponovo“.`;
+}
+
+function buildClaudePrompt(posts, mode = 'new', totalCount = posts.length) {
   const rows = posts.map(p => ({
     datum: p.date || 'nepoznato',
     platforma: p.platform || 'nepoznato',
@@ -1273,9 +1605,13 @@ function buildClaudePrompt(posts) {
     stopa_angazovanja_proc: +er(p).toFixed(2)
   }));
 
+  const scope = mode === 'all'
+    ? `PODACI — svih ${posts.length} objava:`
+    : `PODACI — ${posts.length} NOVIH objava dodatih od poslednje analize (od ukupno ${totalCount} u bazi). Analiziraj ISKLJUČIVO ove nove objave navedene ispod — NEMOJ uključivati ranije objave:`;
+
   return `Ti si ekspert za analitiku i strategiju sadržaja na društvenim mrežama. Analiziraš podatke kreatorke personalnog brenda.
 
-PODACI — ${posts.length} objava:
+${scope}
 \`\`\`json
 ${JSON.stringify(rows, null, 2)}
 \`\`\`
@@ -1300,8 +1636,9 @@ Daj tačno 5 specifičnih, akcionih preporuka za narednih 30 dana. Svaka treba b
 Koristi isključivo brojeve iz datih podataka. Piši jasno i direktno.`;
 }
 
-function renderClaudeResult(text, count) {
+function renderClaudeResult(text, count, mode = 'new') {
   const now = new Date().toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'long', year: 'numeric' });
+  const opseg = mode === 'all' ? 'sve objave' : 'nove objave';
   const el = document.getElementById('claude-result');
   el.innerHTML = `
     <div class="claude-card">
@@ -1309,7 +1646,7 @@ function renderClaudeResult(text, count) {
         <div class="claude-ico">🤖</div>
         <div>
           <div class="claude-card-title">Claude AI analiza sadržaja</div>
-          <div class="claude-card-sub">Generisano ${now} · Analizirano ${brObjava(count)}</div>
+          <div class="claude-card-sub">Generisano ${now} · Analizirano ${brObjava(count)} (${opseg})</div>
         </div>
       </div>
       <div class="claude-body">${mdToHtml(text)}</div>
@@ -1503,7 +1840,6 @@ function parseIgDate(str) {
     const lc = str.toLowerCase();
     for (const [name, mo] of Object.entries(MONTHS)) {
       if (lc.includes(name.toLowerCase())) {
-        // day: first 1-2 digit number surrounded by non-digit chars
         const dayM = str.match(/(?<!\d)(\d{1,2})(?!\d)/);
         if (dayM) return `${yearM[0]}-${mo}-${dayM[1].padStart(2, '0')}`;
         break;
@@ -1596,7 +1932,12 @@ function cancelInstagramImport() {
 // ═══════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════
-renderDash();
+(async function initApp() {
+  if (cloudOn()) {
+    try { await pullState(); } catch (e) { console.warn('Cloud pull nije uspeo:', e.message); }
+  }
+  renderDash();
+})();
 </script>
 </body>
 </html>
