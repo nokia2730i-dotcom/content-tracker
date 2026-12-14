@@ -1164,6 +1164,24 @@ function toggleApiKey() {
   else                         { inp.type = 'password'; btn.textContent = 'Prikaži'; }
 }
 
+// Model se podešava na serveru kroz CLAUDE_MODEL. Fallback važi ako server nije dostupan.
+const DEFAULT_MODEL = 'claude-sonnet-5-5';
+const MODEL_ZASTAREO = 'Model je zastareo – ažuriraj CLAUDE_MODEL';
+
+async function getModel() {
+  try {
+    const res = await fetch('/api/config');
+    if (res.ok) return (await res.json()).model || DEFAULT_MODEL;
+  } catch (e) { /* stranica otvorena bez servera */ }
+  return DEFAULT_MODEL;
+}
+
+// API za nepostojeći model vraća 404, not_found_error, poruka "model: <naziv>"
+function isModelNotFound(status, body) {
+  const e = body?.error;
+  return status === 404 && e?.type === 'not_found_error' && /^model\b/i.test(e.message || '');
+}
+
 async function testApiKey() {
   const apiKey = (document.getElementById('api-key-inp').value || '').trim();
   if (!apiKey) { alert('Unesi API ključ pre testiranja.'); return; }
@@ -1178,13 +1196,13 @@ async function testApiKey() {
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 50,
+        model: await getModel(),
+        max_tokens: 1024,
         messages: [{ role: 'user', content: 'Hello' }]
       })
     });
     const data = await res.json();
-    alert(JSON.stringify(data, null, 2));
+    alert(isModelNotFound(res.status, data) ? MODEL_ZASTAREO : JSON.stringify(data, null, 2));
   } catch (err) {
     alert('Greška: ' + err.message);
   }
@@ -1214,18 +1232,24 @@ async function askClaude() {
         'anthropic-dangerous-direct-browser-access': 'true'
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 1800,
+        model: await getModel(),
+        max_tokens: 16000,  // uključuje i razmišljanje modela, ne samo tekst
         messages: [{ role: 'user', content: buildClaudePrompt(posts) }]
       })
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      if (isModelNotFound(res.status, err)) {
+        renderClaudeError(MODEL_ZASTAREO, '');
+        return;
+      }
       throw new Error(err?.error?.message || `HTTP greška ${res.status}`);
     }
     const data = await res.json();
-    renderClaudeResult(data.content?.[0]?.text || '(prazan odgovor)', posts.length);
+    // Noviji modeli pre teksta vraćaju "thinking" blok, pa uzimamo samo tekst
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    renderClaudeResult(text || '(prazan odgovor)', posts.length);
   } catch (err) {
     renderClaudeError(err.message);
   } finally {
@@ -1294,13 +1318,13 @@ function renderClaudeResult(text, count) {
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function renderClaudeError(msg) {
+function renderClaudeError(msg, savet = 'Proveri da li je API ključ ispravan i pokušaj ponovo.') {
   const el = document.getElementById('claude-result');
   el.innerHTML = `
     <div class="claude-err">
       <strong>Greška pri komunikaciji sa Claude API</strong><br>
       ${msg}<br>
-      <span style="opacity:.7;font-size:.82rem;display:block;margin-top:.4rem">Proveri da li je API ključ ispravan i pokušaj ponovo.</span>
+      <span style="opacity:.7;font-size:.82rem;display:block;margin-top:.4rem">${savet}</span>
     </div>`;
   el.classList.add('show');
 }

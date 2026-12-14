@@ -5,6 +5,7 @@ const path  = require('path');
 
 const PORT    = process.env.PORT || 3000;
 const API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const MODEL   = (process.env.CLAUDE_MODEL || '').trim() || 'claude-sonnet-5-5';
 
 const server = http.createServer((req, res) => {
 
@@ -15,6 +16,13 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(data);
     });
+    return;
+  }
+
+  // ── Podešavanja za frontend (naziv modela) ─────────────────
+  if (req.method === 'GET' && req.url === '/api/config') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ model: MODEL }));
     return;
   }
 
@@ -65,5 +73,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Server pokrenut na http://localhost:${PORT}`);
+  console.log(`Claude model: ${MODEL}`);
   if (!API_KEY) console.warn('UPOZORENJE: ANTHROPIC_API_KEY nije postavljen. Postavi ga pre koriscenja AI analize.');
 });
