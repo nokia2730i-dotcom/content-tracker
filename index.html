@@ -824,6 +824,11 @@ const MANUAL_FIELDS = ['category','audience','hookType','ctaKeyword','notes','ne
 function mergeAutopilot(local, remote) {
   const out = Object.assign({}, remote);
   MANUAL_FIELDS.forEach(k => { if (local[k] !== undefined) out[k] = local[k]; });
+  // Novi pratioci: Autopilotov broj (karuseli i slike) ne sme da pregazi prazno ili zastarelo lokalno polje
+  const same = (a, b) => String(a) === String(b);
+  const cloudAuto = remote.newFollowersAuto !== undefined && same(remote.newFollowers, remote.newFollowersAuto);
+  const localUntouched = local.newFollowers === undefined || local.newFollowers === '' || same(local.newFollowers, local.newFollowersAuto);
+  if (cloudAuto && localUntouched) out.newFollowers = remote.newFollowers;
   return out;
 }
 
