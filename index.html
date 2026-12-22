@@ -565,6 +565,11 @@ th.s-active .sort-ico { opacity: 1; }
       <div class="page-title">Sve objave</div>
       <div class="page-sub">Pretraži, filtriraj i sortiraj celokupnu istoriju sadržaja</div>
     </div>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem">
+      <button class="btn btn-ghost" onclick="exportJSON()">⬇ Izvezi JSON (kopija)</button>
+      <button class="btn btn-ghost" onclick="exportCSV()">⬇ Izvezi CSV (tabela)</button>
+      <span style="color:var(--muted);font-size:.78rem">Izvoz sadrži sve objave, bez obzira na filtere.</span>
+    </div>
     <div class="card">
       <div class="filter-bar">
         <select id="fp" onchange="renderTable()">
@@ -1664,6 +1669,67 @@ function renderClaudeError(msg, savet = 'Proveri da li je API ključ ispravan i 
       <span style="opacity:.7;font-size:.82rem;display:block;margin-top:.4rem">${savet}</span>
     </div>`;
   el.classList.add('show');
+}
+
+// ═══════════════════════════════════════════════
+// IZVOZ (samo čita podatke; ključevi i PIN se ne izvoze)
+// ═══════════════════════════════════════════════
+function buildBackup() {
+  return {
+    app: 'content-tracker',
+    exportedAt: new Date().toISOString(),
+    posts: load(),
+    analyzed: loadAnalyzed(),
+    deleted: loadDeleted()
+  };
+}
+
+const CSV_COLUMNS = ['id','date','platform','category','postType','caption',
+  'reach','likes','comments','saves','shares','linkClicks','dms','notes'];
+
+function csvCell(v) {
+  if (v === undefined || v === null) return '';
+  let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // da Excel tekst ne protumači kao formulu
+  return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// Separator je ";" jer ga Excel sa srpskim podešavanjima očekuje
+function buildCSV(posts) {
+  const cols = [...new Set([...CSV_COLUMNS, ...posts.flatMap(p => Object.keys(p))])];
+  const lines = [cols, ...posts.map(p => cols.map(c => p[c]))];
+  return lines.map(row => row.map(csvCell).join(';')).join('\r\n');
+}
+
+function downloadFile(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportName(ext) {
+  const d = new Date();
+  const two = x => String(x).padStart(2, '0');
+  return `content-tracker-${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}.${ext}`;
+}
+
+function exportJSON() {
+  const data = buildBackup();
+  if (!data.posts.length) { toast('Nema objava za izvoz.', '#ef4444'); return; }
+  downloadFile(exportName('json'), JSON.stringify(data, null, 2), 'application/json');
+  toast(`Izvezeno ${brObjava(data.posts.length)} (JSON)`);
+}
+
+function exportCSV() {
+  const posts = load();
+  if (!posts.length) { toast('Nema objava za izvoz.', '#ef4444'); return; }
+  downloadFile(exportName('csv'), '\uFEFF' + buildCSV(posts), 'text/csv;charset=utf-8');
+  toast(`Izvezeno ${brObjava(posts.length)} (CSV)`);
 }
 
 // ═══════════════════════════════════════════════
